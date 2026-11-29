@@ -134,8 +134,6 @@ export default async function PaginaAccessiAdmin() {
           ))}
         </section>
 
-        <AccessiEsterniAdmin />
-
         <section className="space-y-4">
           <h2 className="text-2xl font-bold">Statistiche per partecipante</h2>
           {riepiloghi.length === 0 ? (
@@ -165,7 +163,7 @@ export default async function PaginaAccessiAdmin() {
         <section className="overflow-hidden rounded-3xl border border-[#d9bb78]/20 bg-[#13223a]">
           <div className="border-b border-white/10 px-6 py-5">
             <h2 className="text-2xl font-bold">Storico delle visite</h2>
-            <p className="mt-2 text-sm text-[#a7b4c8]">Le ultime {LIMITE_STORICO} visite al massimo, dalla più recente.</p>
+            <p className="mt-2 text-sm text-[#a7b4c8]">Le ultime {LIMITE_STORICO} visite al massimo, dalla più recente. La pulizia giornaliera elimina le visite dei partecipanti e quelle anonime dopo due mesi dall’ultima attività.</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[850px] text-left text-sm">
@@ -205,6 +203,8 @@ export default async function PaginaAccessiAdmin() {
             </table>
           </div>
         </section>
+
+        <AccessiEsterniAdmin />
         <p className="text-xs leading-6 text-[#a7b4c8]">
           I tempi indicano l'attività stimata registrata dal sistema, non il tempo esatto trascorso sul sito.
           La chiusura improvvisa del browser può non registrare immediatamente la fine della visita.
