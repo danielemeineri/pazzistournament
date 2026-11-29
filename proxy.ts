@@ -6,6 +6,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Le API e le pagine con estensioni restano protette.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico$).*)"],
+  // Safari deve poter scaricare l’icona anche prima del login.
+  matcher: ["/((?!_next/static|_next/image|favicon\\.ico$|apple-icon\\.png$).*)"],
 };
