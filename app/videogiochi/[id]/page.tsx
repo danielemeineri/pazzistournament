@@ -1,3 +1,4 @@
+import StatisticheGioco from "./StatisticheGioco";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -578,6 +579,8 @@ export default async function VideogiocoPage({
             </p>
           </div>
         </div>
+
+        <StatisticheGioco gioco={videogioco} />
 
         <div id="rating-squadre" className="scroll-mt-8" />
 

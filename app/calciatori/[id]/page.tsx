@@ -1,3 +1,4 @@
+import GraficiGol from "./GraficiGol";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -66,7 +67,7 @@ export default async function CalciatorePage({
       include: {
         partecipazioni: {
           include: {
-            torneo: true,
+            torneo: { include: { gioco: { select: { nome: true } } } },
 
             squadra: true,
 
@@ -522,6 +523,8 @@ export default async function CalciatorePage({
       </div>
 
       <div className="mx-auto max-w-7xl space-y-16 px-5 py-14 sm:px-8">
+        <GraficiGol righe={calciatore.partecipazioni.map(p => ({ gioco: p.torneo.gioco?.nome || p.torneo.videogioco?.trim() || "Non specificato", torneo: p.torneo, squadra: p.squadra, gol: p.gol.filter(g => g.tipo !== "AUTOGOL").length }))} />
+
         <section>
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-black uppercase tracking-[0.3em] text-amber-300">01 / Career overview</p><h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">I numeri della carriera</h2></div><span className="rounded-full border border-white/10 px-4 py-2 text-xs text-slate-400">Statistiche aggiornate dal database</span></div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
