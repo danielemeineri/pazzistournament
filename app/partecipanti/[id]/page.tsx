@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import RimonteAllenatore from "@/components/statistiche/RimonteAllenatore";
+import RendimentoDaSfavorito from "@/components/statistiche/RendimentoDaSfavorito";
 import IncisivitaPartecipante from "@/components/statistiche/IncisivitaPartecipante";
 import HallOfFameAllenatore from "@/components/allenatori/HallOfFameAllenatore";
 import RivalitaAllenatori from "@/components/allenatori/RivalitaAllenatori";
@@ -123,6 +125,8 @@ export default async function PartecipantePage({
             { href: "#hall-of-fame", label: "🏆 Trofei" },
             { href: "#rivalita-allenatori", label: "⚔️ Rivalità" },
             { href: "#statistiche-carriera", label: "📊 Statistiche" },
+            { href: "#rimonte", label: "Rimonte" },
+            { href: "#rendimento-da-sfavorito", label: "Da sfavorito" },
             { href: "#timeline-carriera", label: "✦ Carriera" },
             { href: "#squadre-allenate", label: "⚽ Squadre" },
             { href: "#videogiochi-carriera", label: "🎮 Videogiochi" },
@@ -211,6 +215,9 @@ export default async function PartecipantePage({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-300/15 bg-sky-300/[.04] px-6 py-4"><span className="text-sm font-semibold text-slate-300">Gol subiti per partita</span><span className="text-2xl font-black text-sky-300">{golSubitiPerPartita}</span></div>
           </div>
         </section>
+
+        <RimonteAllenatore dati={statistiche.dettaglioRimonte} />
+        <RendimentoDaSfavorito partecipanteId={partecipanteId} />
 
         {/* Il grafico di incisività mantiene il componente originale e i suoi calcoli */}
         <div className="mb-16 rounded-[2rem] border border-white/10 bg-[#0d1320]/70 p-3 shadow-2xl sm:p-6"><IncisivitaPartecipante partecipanteId={partecipanteId} /></div>

@@ -1,119 +1,31 @@
 
 import { prisma } from "@/lib/prisma";
-
-type EventoGol = {
-  id: number;
-  squadraId: number;
-  minuto: number;
-  recupero: number | null;
-  periodo: string;
-  tipo: string;
-};
+import { analizzaAndamento, confrontaMinuti, eventiGolCoerenti, squadraCheHaSegnato, type EventoGol } from "./andamento-partita";
 
 type EsitoRimonta = "CASA" | "OSPITE" | null;
+
+type PartitaRimonta = NonNullable<NonNullable<ReturnType<typeof analizzaAndamento>>["rimonta"]> & {
+  id: string;
+  torneoId: number;
+  risultato: string;
+};
+
+export type DettaglioRimonte = {
+  primoGolSubito: number;
+  pareggiRecuperati: number;
+  vittorieRecuperate: number;
+  primoGolSegnato: number;
+  pareggiDopoVantaggio: number;
+  sconfitteDopoVantaggio: number;
+  maggiore: PartitaRimonta | null;
+  tardiva: PartitaRimonta | null;
+};
 
 export type StatisticheRimontePartecipante = {
   rimonteVinte: number;
   rimonteVinteMinutiFinali: number;
+  dettaglio: DettaglioRimonte;
 };
-
-function ordinePeriodo(periodo: string): number {
-  switch (periodo) {
-    case "PT":
-    case "PRIMO_TEMPO":
-      return 1;
-    case "ST":
-    case "SECONDO_TEMPO":
-      return 2;
-    case "SUPPLEMENTARI":
-      return 3;
-    default:
-      return 4;
-  }
-}
-
-function ordinaEventiGol(gol: EventoGol[]): EventoGol[] {
-  return [...gol].sort(
-    (a, b) =>
-      ordinePeriodo(a.periodo) - ordinePeriodo(b.periodo) ||
-      a.minuto - b.minuto ||
-      (a.recupero ?? 0) - (b.recupero ?? 0) ||
-      a.id - b.id
-  );
-}
-
-function squadraCheHaSegnato(
-  evento: EventoGol,
-  squadraCasaId: number,
-  squadraOspiteId: number
-): number | null {
-  if (evento.tipo === "AUTOGOL") {
-    if (evento.squadraId === squadraCasaId) {
-      return squadraOspiteId;
-    }
-
-    if (evento.squadraId === squadraOspiteId) {
-      return squadraCasaId;
-    }
-
-    return null;
-  }
-
-  if (
-    evento.squadraId !== squadraCasaId &&
-    evento.squadraId !== squadraOspiteId
-  ) {
-    return null;
-  }
-
-  return evento.squadraId;
-}
-
-function eventiGolCoerenti(
-  gol: EventoGol[],
-  squadraCasaId: number,
-  squadraOspiteId: number,
-  golCasaFinali: number,
-  golOspiteFinali: number
-): EventoGol[] | null {
-  if (
-    golCasaFinali < 0 ||
-    golOspiteFinali < 0 ||
-    gol.length !== golCasaFinali + golOspiteFinali
-  ) {
-    return null;
-  }
-
-  const eventi = ordinaEventiGol(gol);
-
-  let risultatoCasa = 0;
-  let risultatoOspite = 0;
-
-  for (const evento of eventi) {
-    const squadra = squadraCheHaSegnato(
-      evento,
-      squadraCasaId,
-      squadraOspiteId
-    );
-
-    if (squadra === null) return null;
-
-    if (squadra === squadraCasaId) {
-      risultatoCasa++;
-    } else {
-      risultatoOspite++;
-    }
-  }
-
-  if (
-    risultatoCasa !== golCasaFinali ||
-    risultatoOspite !== golOspiteFinali
-  ) {
-    return null;
-  }
-
-  return eventi;
-}
 
 function eGolNeiMinutiFinali(evento: EventoGol): boolean {
   return (
@@ -122,66 +34,6 @@ function eGolNeiMinutiFinali(evento: EventoGol): boolean {
     evento.minuto >= 76 &&
     evento.minuto <= 90
   );
-}
-
-function verificaRimontaVincente(
-  gol: EventoGol[],
-  squadraCasaId: number,
-  squadraOspiteId: number,
-  golCasaFinali: number,
-  golOspiteFinali: number
-): EsitoRimonta {
-  if (golCasaFinali === golOspiteFinali) return null;
-
-  const eventi = eventiGolCoerenti(
-    gol,
-    squadraCasaId,
-    squadraOspiteId,
-    golCasaFinali,
-    golOspiteFinali
-  );
-
-  if (!eventi) return null;
-
-  let risultatoCasa = 0;
-  let risultatoOspite = 0;
-
-  let casaEraInSvantaggio = false;
-  let ospiteEraInSvantaggio = false;
-
-  for (const evento of eventi) {
-    const squadra = squadraCheHaSegnato(
-      evento,
-      squadraCasaId,
-      squadraOspiteId
-    );
-
-    if (squadra === squadraCasaId) {
-      risultatoCasa++;
-    } else if (squadra === squadraOspiteId) {
-      risultatoOspite++;
-    } else {
-      return null;
-    }
-
-    if (risultatoCasa < risultatoOspite) {
-      casaEraInSvantaggio = true;
-    }
-
-    if (risultatoOspite < risultatoCasa) {
-      ospiteEraInSvantaggio = true;
-    }
-  }
-
-  if (golCasaFinali > golOspiteFinali && casaEraInSvantaggio) {
-    return "CASA";
-  }
-
-  if (golOspiteFinali > golCasaFinali && ospiteEraInSvantaggio) {
-    return "OSPITE";
-  }
-
-  return null;
 }
 
 function verificaRimontaVincenteNeiMinutiFinali(
@@ -282,12 +134,20 @@ export async function getStatisticheRimontePartecipante(
   const partite = await prisma.partita.findMany({
     where: {
       Completata: true,
+      OR: [
+        { sostitutoCasaId: partecipanteId },
+        { sostitutoOspiteId: partecipanteId },
+        { torneo: { partecipazioni: { some: { partecipanteId } } } },
+      ],
       SquadraCasaId: { not: null },
       SquadraOspiteId: { not: null },
       GolCasa: { not: null },
       GolOspite: { not: null },
     },
+    orderBy: { id: "asc" },
     select: {
+      id: true,
+      TorneoId: true,
       SquadraCasaId: true,
       SquadraOspiteId: true,
       GolCasa: true,
@@ -319,6 +179,16 @@ export async function getStatisticheRimontePartecipante(
 
   let rimonteVinte = 0;
   let rimonteVinteMinutiFinali = 0;
+  const dettaglio: DettaglioRimonte = {
+    primoGolSubito: 0,
+    pareggiRecuperati: 0,
+    vittorieRecuperate: 0,
+    primoGolSegnato: 0,
+    pareggiDopoVantaggio: 0,
+    sconfitteDopoVantaggio: 0,
+    maggiore: null,
+    tardiva: null,
+  };
 
   for (const partita of partite) {
     const squadraCasaId = partita.SquadraCasaId;
@@ -353,20 +223,45 @@ export async function getStatisticheRimontePartecipante(
       partita.sostitutoOspiteId ??
       partecipazioneOspite?.partecipanteId;
 
-    const vincitore = verificaRimontaVincente(
-      partita.gol,
-      squadraCasaId,
-      squadraOspiteId,
-      golCasa,
-      golOspite
-    );
+    const latiAllenati = [];
+    if (allenatoreCasa === partecipanteId) latiAllenati.push(squadraCasaId);
+    if (allenatoreOspite === partecipanteId) latiAllenati.push(squadraOspiteId);
+    if (!latiAllenati.length) continue;
 
-    if (vincitore !== null) {
-      const allenatoreVincitore =
-        vincitore === "CASA" ? allenatoreCasa : allenatoreOspite;
+    const andamento = analizzaAndamento({
+      SquadraCasaId: squadraCasaId,
+      SquadraOspiteId: squadraOspiteId,
+      GolCasa: golCasa,
+      GolOspite: golOspite,
+      gol: partita.gol,
+    });
+    if (!andamento) continue;
 
-      if (allenatoreVincitore === partecipanteId) {
-        rimonteVinte++;
+    for (const squadraId of latiAllenati) {
+      if (andamento.primoGolId === squadraId) {
+        dettaglio.primoGolSegnato++;
+        if (andamento.vincitoreId === null) dettaglio.pareggiDopoVantaggio++;
+        else if (andamento.vincitoreId !== squadraId) dettaglio.sconfitteDopoVantaggio++;
+      } else {
+        dettaglio.primoGolSubito++;
+        if (andamento.vincitoreId === null) dettaglio.pareggiRecuperati++;
+        else if (andamento.vincitoreId === squadraId) dettaglio.vittorieRecuperate++;
+      }
+    }
+
+    if (andamento.rimonta && latiAllenati.includes(andamento.rimonta.squadraId)) {
+      rimonteVinte++;
+      const rimonta = {
+        ...andamento.rimonta,
+        id: partita.id.toString(),
+        torneoId: partita.TorneoId,
+        risultato: `${golCasa}–${golOspite}`,
+      };
+      if (!dettaglio.maggiore || rimonta.svantaggio > dettaglio.maggiore.svantaggio) {
+        dettaglio.maggiore = rimonta;
+      }
+      if (!dettaglio.tardiva || confrontaMinuti(rimonta.golDecisivo, dettaglio.tardiva.golDecisivo) > 0) {
+        dettaglio.tardiva = rimonta;
       }
     }
 
@@ -394,5 +289,6 @@ export async function getStatisticheRimontePartecipante(
   return {
     rimonteVinte,
     rimonteVinteMinutiFinali,
+    dettaglio,
   };
 }

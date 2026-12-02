@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import StoricoPartite from "./StoricoPartite";
 import SerieSquadra from "./SerieSquadra";
+import ConfrontoAllenatoriSquadra from "@/components/statistiche/ConfrontoAllenatoriSquadra";
+import { confrontaAllenatoriSquadra, normalizzaNomeVideogioco } from "@/lib/statistiche/confronti-allenatori";
 import IncisivitaSquadra from "@/components/statistiche/IncisivitaSquadra";
 
 
@@ -127,6 +129,8 @@ export default async function SquadraPage({ params }: Props) {
           },
 
           squadraOspite: true,
+          sostitutoCasa: { select: { id: true, nome: true } },
+          sostitutoOspite: { select: { id: true, nome: true } },
 
           gol: {
             include: {
@@ -171,6 +175,8 @@ export default async function SquadraPage({ params }: Props) {
           },
 
           squadraCasa: true,
+          sostitutoCasa: { select: { id: true, nome: true } },
+          sostitutoOspite: { select: { id: true, nome: true } },
 
           gol: {
             include: {
@@ -304,6 +310,27 @@ export default async function SquadraPage({ params }: Props) {
       partita.GolCasa !== null &&
       partita.GolOspite !== null &&
       partita.Completata
+  );
+
+  const giochiConfronto = partiteConcluse.some(({ torneo }) => !torneo.gioco && torneo.videogioco)
+    ? await prisma.videogioco.findMany({ select: { id: true, nome: true } })
+    : [];
+  const titolari = new Map(squadra.partecipazioni.map((p) => [p.torneoId, p.partecipante]));
+  const confrontoAllenatori = confrontaAllenatoriSquadra(
+    partiteConcluse.flatMap((partita) => {
+      const { SquadraCasaId, SquadraOspiteId, GolCasa, GolOspite, casa } = partita;
+      if (SquadraCasaId === null || SquadraOspiteId === null || SquadraCasaId === SquadraOspiteId ||
+        GolCasa === null || GolOspite === null) return [];
+      const sostituto = casa ? partita.sostitutoCasa : partita.sostitutoOspite;
+      const allenatore = sostituto ?? titolari.get(partita.TorneoId);
+      return allenatore ? [{
+        allenatore: { id: allenatore.id, nome: allenatore.nome },
+        torneo: partita.torneo,
+        golFatti: casa ? GolCasa : GolOspite,
+        golSubiti: casa ? GolOspite : GolCasa,
+      }] : [];
+    }),
+    new Map(giochiConfronto.map((gioco) => [normalizzaNomeVideogioco(gioco.nome), gioco])),
   );
 
   const golPerIncisivita = partiteConcluse.flatMap(
@@ -778,7 +805,7 @@ export default async function SquadraPage({ params }: Props) {
               <div><p className="text-3xl font-black text-emerald-300 sm:text-4xl">{percentualeVittorie}%</p><p className="mt-1 text-[10px] font-black uppercase tracking-widest text-slate-400">Vittorie</p></div>
             </div>
             <nav aria-label="Sezioni della squadra" className="mt-9 flex max-w-5xl flex-wrap justify-center gap-2">
-              {[{href:"#palmares",label:"Bacheca"},{href:"#leggende",label:"Leggende"},{href:"#numeri",label:"Statistiche"},{href:"#rose",label:"Giocatori"},{href:"#partecipazioni",label:"Tornei"},{href:"#partite",label:"Partite"}].map(item=>(
+              {[{href:"#palmares",label:"Bacheca"},{href:"#leggende",label:"Leggende"},{href:"#numeri",label:"Statistiche"},{href:"#confronto-allenatori",label:"Confronta allenatori"},{href:"#rose",label:"Giocatori"},{href:"#partecipazioni",label:"Tornei"},{href:"#partite",label:"Partite"}].map(item=>(
                 <a key={item.href} href={item.href} className="rounded-full border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 backdrop-blur transition hover:border-amber-300/50 hover:text-amber-200">{item.label}</a>
               ))}
             </nav>
@@ -987,6 +1014,8 @@ export default async function SquadraPage({ params }: Props) {
         {/* ====================================================
             GIOCATORI PER VIDEOGIOCO
         ==================================================== */}
+
+        <ConfrontoAllenatoriSquadra giochi={confrontoAllenatori} />
 
         <section id="rose" className="mt-16 scroll-mt-20">
           <div className="mb-7">

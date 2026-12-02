@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { getStatisticheRimontePartecipante } from "@/lib/statistiche/rimonte-partecipante";
+import { getStatisticheRimontePartecipante, type DettaglioRimonte } from "@/lib/statistiche/rimonte-partecipante";
 
 /*
 |--------------------------------------------------------------------------
@@ -143,6 +143,7 @@ export type StatistichePartecipante = {
   // Nuove statistiche sulle rimonte
   rimonteVinte: number;
   rimonteVinteMinutiFinali: number;
+  dettaglioRimonte: DettaglioRimonte;
 };
 
 /*
@@ -289,6 +290,7 @@ export async function getStatistichePartecipante(
 
       rimonteVinteMinutiFinali:
         statisticheRimonte.rimonteVinteMinutiFinali,
+      dettaglioRimonte: statisticheRimonte.dettaglio,
     };
   }
 
@@ -1621,5 +1623,6 @@ export async function getStatistichePartecipante(
 
     rimonteVinteMinutiFinali:
       statisticheRimonte.rimonteVinteMinutiFinali,
+    dettaglioRimonte: statisticheRimonte.dettaglio,
   };
 }

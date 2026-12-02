@@ -1,10 +1,13 @@
 
 import Link from "next/link";
+import { calcolaClassifica } from "@/lib/statistiche/classifica-girone";
+import { normalizzaFase, qualificataSfida } from "@/lib/statistiche/sfide-eliminazione";
 import { prisma } from "@/lib/prisma";
 import { notFound } from "next/navigation";
 import { isAdmin } from "@/lib/auth";
 import ScrollRipristinoTorneo from "@/components/ScrollRipristinoTorneo";
 import RankingAllenatoriTorneo from "@/components/RankingAllenatoriTorneo";
+import FilmTorneo from "@/components/tornei/FilmTorneo";
 import GalleriaFotoTorneo from "@/components/tornei/GalleriaFotoTorneo";
 import RoadToFinalOrdinabile from "@/components/tornei/RoadToFinalOrdinabile";
 import { supabaseAdmin } from "@/lib/supabase-admin";
@@ -15,176 +18,12 @@ type Props = {
   }>;
 };
 
-type ClassificaSquadra = {
-  squadraId: number;
-  nome: string;
-  stemma: string | null;
-  giocatore: string;
-  pg: number;
-  v: number;
-  n: number;
-  p: number;
-  gf: number;
-  gs: number;
-  dr: number;
-  punti: number;
-};
-
 type ClassificaMarcatori = {
   calciatoreId: number;
   nome: string;
   gol: number;
   squadre: string[];
 };
-
-function normalizzaFase(fase: string | null) {
-  if (!fase) return "Altre partite";
-
-  const valore = fase.toLowerCase();
-
-  if (valore.includes("girone") || valore.includes("gruppo")) {
-    return "Fase a gironi";
-  }
-
-  if (valore.includes("sedices") || valore.includes("round of 32")) {
-    return "Sedicesimi di finale";
-  }
-
-  if (valore.includes("ottav") || valore.includes("round of 16")) {
-    return "Ottavi di finale";
-  }
-
-  if (valore.includes("quart") || valore.includes("quarter")) {
-    return "Quarti di finale";
-  }
-
-  if (valore.includes("semif") || valore.includes("semi")) {
-    return "Semifinali";
-  }
-
-  if (
-    valore.includes("terzo") ||
-    valore.includes("3°") ||
-    valore.includes("3º")
-  ) {
-    return "Finale 3° posto";
-  }
-
-  if (valore.includes("finale") || valore === "final") {
-    return "Finale";
-  }
-
-  return fase;
-}
-
-function calcolaClassifica(
-  partecipazioni: {
-    squadraId: number;
-    squadra: {
-      id: number;
-      nome: string;
-      stemma: string | null;
-    };
-    partecipante: {
-      nome: string;
-    } | null;
-  }[],
-  partite: {
-    SquadraCasaId: number | null;
-    SquadraOspiteId: number | null;
-    GolCasa: number | null;
-    GolOspite: number | null;
-    Completata: boolean | null;
-  }[]
-): ClassificaSquadra[] {
-  const classifica = new Map<number, ClassificaSquadra>();
-
-  for (const partecipazione of partecipazioni) {
-    classifica.set(partecipazione.squadraId, {
-      squadraId: partecipazione.squadraId,
-      nome: partecipazione.squadra.nome,
-      stemma: partecipazione.squadra.stemma,
-      giocatore:
-        partecipazione.partecipante?.nome ||
-        "Giocatore non assegnato",
-      pg: 0,
-      v: 0,
-      n: 0,
-      p: 0,
-      gf: 0,
-      gs: 0,
-      dr: 0,
-      punti: 0,
-    });
-  }
-
-  for (const partita of partite) {
-    if (
-      !partita.Completata ||
-      partita.SquadraCasaId === null ||
-      partita.SquadraOspiteId === null ||
-      partita.GolCasa === null ||
-      partita.GolOspite === null
-    ) {
-      continue;
-    }
-
-    const casa = classifica.get(partita.SquadraCasaId);
-    const ospite = classifica.get(partita.SquadraOspiteId);
-
-    if (!casa || !ospite) {
-      continue;
-    }
-
-    casa.pg += 1;
-    ospite.pg += 1;
-
-    casa.gf += partita.GolCasa;
-    casa.gs += partita.GolOspite;
-
-    ospite.gf += partita.GolOspite;
-    ospite.gs += partita.GolCasa;
-
-    if (partita.GolCasa > partita.GolOspite) {
-      casa.v += 1;
-      ospite.p += 1;
-      casa.punti += 3;
-    } else if (partita.GolCasa < partita.GolOspite) {
-      ospite.v += 1;
-      casa.p += 1;
-      ospite.punti += 3;
-    } else {
-      casa.n += 1;
-      ospite.n += 1;
-      casa.punti += 1;
-      ospite.punti += 1;
-    }
-  }
-
-  const risultato = Array.from(classifica.values());
-
-  for (const squadra of risultato) {
-    squadra.dr = squadra.gf - squadra.gs;
-  }
-
-  risultato.sort((a, b) => {
-    if (b.punti !== a.punti) {
-      return b.punti - a.punti;
-    }
-
-    if (b.dr !== a.dr) {
-      return b.dr - a.dr;
-    }
-
-    if (b.gf !== a.gf) {
-      return b.gf - a.gf;
-    }
-
-    return a.nome.localeCompare(b.nome);
-  });
-
-  return risultato;
-}
 
 function calcolaClassificaMarcatori(
   gol: {
@@ -411,12 +250,6 @@ async function caricaTorneo(torneoId: number) {
           squadraOspite: true,
 
           gol: {
-            where: {
-              tipo: {
-                not: "AUTOGOL",
-              },
-            },
-
             include: {
               calciatoreTorneo: {
                 include: {
@@ -433,38 +266,6 @@ async function caricaTorneo(torneoId: number) {
 }
 
 type PartitaRoad = NonNullable<Awaited<ReturnType<typeof caricaTorneo>>>["partite"][number];
-
-// Evidenzia la qualificazione, non la vittoria della singola gara.
-// Nei doppi confronti il verdetto compare soltanto dopo il ritorno.
-function vincitoreSfida(gareOriginali: PartitaRoad[], richiedeRitorno: boolean): number | null {
-  const gare = [...gareOriginali].sort((a, b) =>
-    (a.NumeroGara ?? 0) - (b.NumeroGara ?? 0) ||
-    (a.dataPartita?.getTime() ?? 0) - (b.dataPartita?.getTime() ?? 0) ||
-    a.id.toString().localeCompare(b.id.toString())
-  );
-  if (richiedeRitorno && gare.length < 2) return null;
-  if (!gare.length || gare.some((g) => !g.Completata || g.GolCasa == null || g.GolOspite == null)) return null;
-  const prima = gare[0];
-  const casaId = prima.squadraCasa?.id;
-  const ospiteId = prima.squadraOspite?.id;
-  if (casaId == null || ospiteId == null || casaId === ospiteId) return null;
-  let golCasa = 0;
-  let golOspite = 0;
-  for (const gara of gare) {
-    if (gara.squadraCasa?.id === casaId && gara.squadraOspite?.id === ospiteId) {
-      golCasa += gara.GolCasa ?? 0;
-      golOspite += gara.GolOspite ?? 0;
-    } else if (gara.squadraCasa?.id === ospiteId && gara.squadraOspite?.id === casaId) {
-      golCasa += gara.GolOspite ?? 0;
-      golOspite += gara.GolCasa ?? 0;
-    } else return null;
-  }
-  if (golCasa !== golOspite) return golCasa > golOspite ? casaId : ospiteId;
-  // In caso di parità aggregata valgono i rigori registrati, non i gol in trasferta.
-  const garaRigori = [...gare].reverse().find((g) => g.AiRigori && g.RigoriCasa != null && g.RigoriOspite != null && g.RigoriCasa !== g.RigoriOspite);
-  if (!garaRigori) return null;
-  return (garaRigori.RigoriCasa! > garaRigori.RigoriOspite!) ? garaRigori.squadraCasa?.id ?? null : garaRigori.squadraOspite?.id ?? null;
-}
 
 // Ordine cronologico stabile: data, ora e ID come ultimo criterio.
 function timestampPartita(partita: PartitaRoad): number {
@@ -486,26 +287,6 @@ function dataOraPartita(partita: PartitaRoad): string {
   const giorno = partita.dataPartita ? new Date(partita.dataPartita).toLocaleDateString("it-IT", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "Data da definire";
   const ora = oraPartitaTesto(partita);
   return `${giorno}${ora ? ` · ore ${ora}` : ""}`;
-}
-
-// In una sfida terminata in parità, il passaggio effettivo al turno seguente
-// è prova del qualificato. Se il dato non esiste, non inventiamo il verdetto.
-function qualificataSfida(
-  gare: PartitaRoad[],
-  richiedeRitorno: boolean,
-  partiteTurnoSuccessivo: PartitaRoad[],
-  campioneId: number | null = null
-): number | null {
-  const qualificataDaRisultato = vincitoreSfida(gare, richiedeRitorno);
-  if (qualificataDaRisultato != null) return qualificataDaRisultato;
-  if (!gare.length || (richiedeRitorno && gare.length < 2) ||
-      gare.some(g => !g.Completata || g.GolCasa == null || g.GolOspite == null)) return null;
-  const squadre = [gare[0].squadraCasa?.id, gare[0].squadraOspite?.id].filter((id): id is number => id != null);
-  if (squadre.length !== 2) return null;
-  const presenti = squadre.filter(id => partiteTurnoSuccessivo.some(p => p.squadraCasa?.id === id || p.squadraOspite?.id === id));
-  if (presenti.length === 1) return presenti[0];
-  if (campioneId != null && squadre.includes(campioneId)) return campioneId;
-  return null;
 }
 
 function RoadMatch({ partita, torneoId, compact = false, qualificataId = null }: { partita: PartitaRoad; torneoId: number; compact?: boolean; qualificataId?: number | null }) {
@@ -673,7 +454,7 @@ export default async function TorneoPage({ params }: Props) {
   // =========================================================
 
   const tuttiIGol = torneo.partite.flatMap(
-    (partita) => partita.gol
+    (partita) => partita.gol.filter((gol) => gol.tipo !== "AUTOGOL")
   );
 
   const classificaMarcatori =
@@ -1202,6 +983,7 @@ export default async function TorneoPage({ params }: Props) {
 
       <div className="relative z-10 mx-auto max-w-7xl px-6 pb-16">
         <nav className="pt-section-nav" aria-label="Sezioni del torneo">
+          {torneoConcluso && <a href="#film-torneo">Film del torneo</a>}
           <a href="#gironi">Gironi</a>
           <a href="#eliminazione">Partite per fase</a>
           <a href="#tabellone">Tabellone</a>
@@ -1209,6 +991,14 @@ export default async function TorneoPage({ params }: Props) {
           <a href="#statistiche-premi">Statistiche e premi</a>
           <a href="#galleria">Galleria</a>
         </nav>
+        {torneoConcluso && (
+          <FilmTorneo
+            torneoId={torneo.id}
+            campioneId={trofeoVincitore?.squadraVincitriceId ?? null}
+            partite={torneo.partite}
+            gironi={torneo.gironi}
+          />
+        )}
         {/* INFO */}
         <section className="mb-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="pt-stat-card rounded-2xl border border-slate-800 bg-slate-900 p-5">

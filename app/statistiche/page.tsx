@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import RankingAllenatori from "@/components/RankingAllenatori";
 import MostraTutto from "@/components/MostraTutto";
+import RivalitaGlobali from "@/components/statistiche/RivalitaGlobali";
 import SerieGlobali from "@/components/statistiche/SerieGlobali";
 
 type StatSquadra = {
@@ -508,6 +509,8 @@ const rankingMisto = rankingSquadre
       </header>
 
 <div className="relative mx-auto max-w-7xl space-y-4 px-6 py-14 sm:py-20">
+        <RivalitaGlobali />
+
         {/* PANORAMICA */}
         <section className="mb-20 scroll-mt-24">
           <div className="mb-9">
