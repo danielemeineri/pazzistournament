@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import StoricoPartite from "./StoricoPartite";
 import SerieSquadra from "./SerieSquadra";
 import ConfrontoAllenatoriSquadra from "@/components/statistiche/ConfrontoAllenatoriSquadra";
-import { confrontaAllenatoriSquadra, normalizzaNomeVideogioco } from "@/lib/statistiche/confronti-allenatori";
+import { confrontaAllenatoriSquadra, normalizzaNomeVideogioco, videogiocoTorneo } from "@/lib/statistiche/confronti-allenatori";
 import IncisivitaSquadra from "@/components/statistiche/IncisivitaSquadra";
 
 
@@ -316,6 +316,15 @@ export default async function SquadraPage({ params }: Props) {
     ? await prisma.videogioco.findMany({ select: { id: true, nome: true } })
     : [];
   const titolari = new Map(squadra.partecipazioni.map((p) => [p.torneoId, p.partecipante]));
+  const giochiPerNome = new Map(giochiConfronto.map((gioco) => [normalizzaNomeVideogioco(gioco.nome), gioco]));
+  const golPerGioco = new Map<string, { nome: string; valore: number }>();
+  for (const partita of partiteConcluse) {
+    if (!partita.SquadraCasaId || !partita.SquadraOspiteId || partita.SquadraCasaId === partita.SquadraOspiteId) continue;
+    const gioco = videogiocoTorneo(partita.torneo, giochiPerNome);
+    const riga = golPerGioco.get(gioco.chiave) ?? { nome: gioco.nome, valore: 0 };
+    riga.valore += (partita.casa ? partita.GolCasa : partita.GolOspite) ?? 0;
+    golPerGioco.set(gioco.chiave, riga);
+  }
   const confrontoAllenatori = confrontaAllenatoriSquadra(
     partiteConcluse.flatMap((partita) => {
       const { SquadraCasaId, SquadraOspiteId, GolCasa, GolOspite, casa } = partita;
@@ -330,7 +339,7 @@ export default async function SquadraPage({ params }: Props) {
         golSubiti: casa ? GolOspite : GolCasa,
       }] : [];
     }),
-    new Map(giochiConfronto.map((gioco) => [normalizzaNomeVideogioco(gioco.nome), gioco])),
+    giochiPerNome,
   );
 
   const golPerIncisivita = partiteConcluse.flatMap(
@@ -1015,7 +1024,7 @@ export default async function SquadraPage({ params }: Props) {
             GIOCATORI PER VIDEOGIOCO
         ==================================================== */}
 
-        <ConfrontoAllenatoriSquadra giochi={confrontoAllenatori} />
+        <ConfrontoAllenatoriSquadra giochi={confrontoAllenatori} gol={[...golPerGioco.values()].sort((a, b) => b.valore - a.valore || a.nome.localeCompare(b.nome))} />
 
         <section id="rose" className="mt-16 scroll-mt-20">
           <div className="mb-7">
