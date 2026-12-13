@@ -22,8 +22,9 @@ model Torneo {
   videogioco String?
 
   // Nuovo collegamento strutturato al videogioco.
-  videogiocoId Int?
-  gioco        Videogioco? @relation(fields: [videogiocoId], references: [id], onDelete: SetNull)
+  videogiocoId                      Int?
+  gioco                             Videogioco?                         @relation(fields: [videogiocoId], references: [id], onDelete: SetNull)
+  partecipazioniCoefficienteNazione PartecipazioneCoefficienteNazione[]
 
   calciatori     CalciatoreTorneo[]
   gironi         Girone[]
@@ -39,8 +40,9 @@ model Videogioco {
   anno     Int?
   creatoIl DateTime @default(now())
 
-  tornei             Torneo[]
-  valutazioniSquadre ValutazioneSquadraGioco[]
+  tornei                            Torneo[]
+  valutazioniSquadre                ValutazioneSquadraGioco[]
+  partecipazioniCoefficienteNazione PartecipazioneCoefficienteNazione[]
 
   @@unique([nome])
 }
@@ -74,7 +76,8 @@ model Squadra {
   partiteOspite   Partita[]          @relation("Partita_SquadraOspiteIdToSquadra")
   trofeiVinti     Trofeo[]           @relation("Trofeo_SquadraVincitrice")
 
-  valutazioniGiochi ValutazioneSquadraGioco[]
+  valutazioniGiochi                 ValutazioneSquadraGioco[]
+  partecipazioniCoefficienteNazione PartecipazioneCoefficienteNazione[]
 
   // Ranking PazziTournament
   ranking RankingSquadra[]
@@ -105,14 +108,14 @@ model Partecipante {
 // Ogni riga rappresenta una visita distinta di un partecipante.
 // Il tempo attivo verra aggiornato dai segnali di attivita del sito.
 model VisitaSito {
-  id               String    @id @default(uuid()) @db.Uuid
-  partecipanteId   Int
-  iniziataIl       DateTime  @default(now())
+  id                  String    @id @default(uuid()) @db.Uuid
+  partecipanteId      Int
+  iniziataIl          DateTime  @default(now())
   ultimaAttivitaIl    DateTime  @default(now())
   ultimaInterazioneIl DateTime  @default(now())
-  terminataIl      DateTime?
-  secondiAttivi    Int       @default(0)
-  origine          String? // QR, LINK o SESSIONE; impostata dal server
+  terminataIl         DateTime?
+  secondiAttivi       Int       @default(0)
+  origine             String? // QR, LINK o SESSIONE; impostata dal server
 
   partecipante Partecipante @relation(fields: [partecipanteId], references: [id], onDelete: Cascade)
 
@@ -171,15 +174,16 @@ model Partita {
   gol             Gol[]
 
   squadraCasa   Squadra? @relation("Partita_SquadraCasaIdToSquadra", fields: [SquadraCasaId], references: [id])
-  squadraOspite Squadra? @relation("Partita_SquadraOspiteIdToSquadra", fields: [SquadraOspiteId],references: [id])
+  squadraOspite Squadra? @relation("Partita_SquadraOspiteIdToSquadra", fields: [SquadraOspiteId], references: [id])
   torneo        Torneo   @relation(fields: [TorneoId], references: [id], onDelete: Cascade)
   girone        Girone?  @relation(fields: [gironeId], references: [id])
 
   sostitutoCasaId   Int?
   sostitutoOspiteId Int?
 
-  sostitutoCasa   Partecipante? @relation("Partita_SostitutoCasa", fields: [sostitutoCasaId], references: [id], onDelete: SetNull)
-  sostitutoOspite Partecipante? @relation("Partita_SostitutoOspite", fields: [sostitutoOspiteId],references: [id], onDelete: SetNull)
+  sostitutoCasa           Partecipante?             @relation("Partita_SostitutoCasa", fields: [sostitutoCasaId], references: [id], onDelete: SetNull)
+  sostitutoOspite         Partecipante?             @relation("Partita_SostitutoOspite", fields: [sostitutoOspiteId], references: [id], onDelete: SetNull)
+  vociCoefficienteNazione VoceCoefficienteNazione[]
 
   storicoRankingAllenatori StoricoRankingAllenatore[]
 
@@ -206,8 +210,8 @@ model CalciatoreTorneo {
 
   cartelliniRossi    CartellinoRosso[]
   gol                Gol[]
-  trofeiVinti        Trofeo[]@relation("Trofeo_CalciatoreVincitore")
-  trofeiVintiExAequo TrofeoCalciatoreVincitore[]@relation("TrofeoCalciatoreVincitore_CalciatoreTorneo")
+  trofeiVinti        Trofeo[]                    @relation("Trofeo_CalciatoreVincitore")
+  trofeiVintiExAequo TrofeoCalciatoreVincitore[] @relation("TrofeoCalciatoreVincitore_CalciatoreTorneo")
 
   @@unique([calciatoreId, torneoId, squadraId])
 }
@@ -249,7 +253,7 @@ model Profilo {
 
   // Partecipante PazziTournament associato all'account.
   partecipanteId Int?          @unique
-  partecipante   Partecipante? @relation(fields:[partecipanteId], references: [id], onDelete: SetNull)
+  partecipante   Partecipante? @relation(fields: [partecipanteId], references: [id], onDelete: SetNull)
 }
 
 model Trofeo {
@@ -265,9 +269,10 @@ model Trofeo {
   torneo                Torneo            @relation(fields: [torneoId], references: [id], onDelete: Cascade)
   squadraVincitrice     Squadra?          @relation("Trofeo_SquadraVincitrice", fields: [squadraVincitriceId], references: [id], onDelete: SetNull)
   calciatoreVincitore   CalciatoreTorneo? @relation("Trofeo_CalciatoreVincitore", fields: [calciatoreVincitoreId], references: [id], onDelete: SetNull)
-  partecipanteVincitore Partecipante?     @relation("Trofeo_PartecipanteVincitore", fields: [partecipanteVincitoreId], references: [id], onDelete:SetNull)
+  partecipanteVincitore Partecipante?     @relation("Trofeo_PartecipanteVincitore", fields: [partecipanteVincitoreId], references: [id], onDelete: SetNull)
 
   calciatoriVincitori TrofeoCalciatoreVincitore[]
+
   @@unique([torneoId, tipo])
   @@index([partecipanteVincitoreId])
 }
@@ -322,7 +327,7 @@ model StoricoRankingSquadra {
 
   creatoIl DateTime @default(now())
 
-  rankingSquadra RankingSquadra @relation(fields: [rankingSquadraId], references: [id], onDelete:Cascade)
+  rankingSquadra RankingSquadra @relation(fields: [rankingSquadraId], references: [id], onDelete: Cascade)
   partita        Partita        @relation(fields: [partitaId], references: [id], onDelete: Cascade)
 
   @@unique([rankingSquadraId, partitaId])
@@ -422,4 +427,54 @@ model VisitaEsterna {
 
   @@index([visitatoreId, iniziataIl])
   @@index([iniziataIl])
+}
+
+enum TipoEventoCoefficiente {
+  VITTORIA
+  PAREGGIO
+  QUALIFICAZIONE_QUARTI
+  QUALIFICAZIONE_SEMIFINALE
+  QUALIFICAZIONE_FINALE
+  VITTORIA_TORNEO
+}
+
+// Elenco storico delle squadre partecipanti.
+// La nazione viene fotografata al momento del calcolo.
+model PartecipazioneCoefficienteNazione {
+  id           Int     @id @default(autoincrement())
+  torneoId     Int
+  videogiocoId Int
+  anno         Int
+  squadraId    Int
+  nazione      String?
+
+  torneo     Torneo     @relation(fields: [torneoId], references: [id], onDelete: Cascade)
+  videogioco Videogioco @relation(fields: [videogiocoId], references: [id], onDelete: Cascade)
+  squadra    Squadra    @relation(fields: [squadraId], references: [id], onDelete: Cascade)
+
+  voci VoceCoefficienteNazione[]
+
+  @@unique([torneoId, squadraId])
+  @@index([videogiocoId, anno, nazione])
+  @@index([squadraId, anno])
+}
+
+// Registro dettagliato dei punti conquistati.
+// Ogni voce è riconducibile alla squadra e al torneo.
+model VoceCoefficienteNazione {
+  id               Int                    @id @default(autoincrement())
+  partecipazioneId Int
+  partitaId        BigInt?
+  tipo             TipoEventoCoefficiente
+  riferimento      String
+  punti            Int
+  descrizione      String
+  creatoIl         DateTime               @default(now())
+
+  partecipazione PartecipazioneCoefficienteNazione @relation(fields: [partecipazioneId], references: [id], onDelete: Cascade)
+  partita        Partita?                          @relation(fields: [partitaId], references: [id], onDelete: SetNull)
+
+  @@unique([partecipazioneId, riferimento])
+  @@index([tipo])
+  @@index([partitaId])
 }

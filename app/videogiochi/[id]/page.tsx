@@ -1,4 +1,6 @@
 import StatisticheGioco from "./StatisticheGioco";
+import CoefficienteAdmin from "./CoefficienteAdmin";
+import ClassificaCoefficienteNazionale from "./ClassificaCoefficienteNazionale";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -582,7 +584,18 @@ export default async function VideogiocoPage({
 
         <StatisticheGioco gioco={videogioco} />
 
-        <div id="rating-squadre" className="scroll-mt-8" />
+<ClassificaCoefficienteNazionale
+  videogiocoId={videogiocoId}
+/>
+
+{admin && (
+  <CoefficienteAdmin
+    videogiocoId={videogiocoId}
+    videogiocoNome={videogioco.nome}
+  />
+)}
+
+<div id="rating-squadre" className="scroll-mt-8" />
 
         {/* Squadre rilevate senza rating */}
         {squadreDaValutare.length > 0 && (
