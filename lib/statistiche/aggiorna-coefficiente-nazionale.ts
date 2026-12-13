@@ -87,31 +87,48 @@ export async function aggiornaCoefficienteNazionale(
       andataRitorno: torneo.andataRitorno,
     });
 
+    // Elimina i dati precedenti del torneo.
+    // Le relative voci vengono eliminate tramite onDelete: Cascade.
     await tx.partecipazioneCoefficienteNazione.deleteMany({
       where: {
         torneoId,
       },
     });
 
+    let eventiRegistrati = 0;
+
+    // 1. Crea prima la partecipazione e recupera il suo ID reale.
     for (const risultato of risultati) {
-      await tx.partecipazioneCoefficienteNazione.create({
-        data: {
-          torneoId: torneo.id,
-          videogiocoId: torneo.videogiocoId,
-          anno: torneo.anno,
-          squadraId: risultato.squadraId,
-          nazione: risultato.nazione,
-          voci: {
-            create: risultato.eventi.map((evento) => ({
+      const partecipazione =
+        await tx.partecipazioneCoefficienteNazione.create({
+          data: {
+            torneoId: torneo.id,
+            videogiocoId: torneo.videogiocoId,
+            anno: torneo.anno,
+            squadraId: risultato.squadraId,
+            nazione: risultato.nazione,
+          },
+          select: {
+            id: true,
+          },
+        });
+
+      // 2. Registra le voci usando esplicitamente l'ID appena creato.
+      if (risultato.eventi.length > 0) {
+        const creazioneVoci =
+          await tx.voceCoefficienteNazione.createMany({
+            data: risultato.eventi.map((evento) => ({
+              partecipazioneId: partecipazione.id,
               partitaId: evento.partitaId,
               tipo: evento.tipo,
               riferimento: evento.riferimento,
               punti: evento.punti,
               descrizione: evento.descrizione,
             })),
-          },
-        },
-      });
+          });
+
+        eventiRegistrati += creazioneVoci.count;
+      }
     }
 
     const squadreSenzaNazione = risultati
@@ -125,10 +142,7 @@ export async function aggiornaCoefficienteNazionale(
       videogiocoId: torneo.videogiocoId,
       anno: torneo.anno,
       squadreElaborate: risultati.length,
-      eventiRegistrati: risultati.reduce(
-        (totale, risultato) => totale + risultato.eventi.length,
-        0
-      ),
+      eventiRegistrati,
       squadreSenzaNazione,
     };
   });
