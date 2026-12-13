@@ -53,7 +53,13 @@ export async function aggiornaCoefficienteNazionale(
         };
       }
 
-      const squadre = torneo.partecipazioni.map((partecipazione) => ({
+      // Nel coefficiente internazionale consideriamo esclusivamente i club.
+      const partecipazioniClub = torneo.partecipazioni.filter(
+        (partecipazione) =>
+          partecipazione.squadra.tipo.toLowerCase() === "club"
+      );
+
+      const squadre = partecipazioniClub.map((partecipazione) => ({
         id: partecipazione.squadra.id,
         nome: partecipazione.squadra.nome,
         nazione: partecipazione.squadra.nazione,
@@ -78,8 +84,17 @@ export async function aggiornaCoefficienteNazionale(
         (trofeo) => trofeo.tipo === "VINCITORE_TORNEO"
       );
 
-      const squadraVincitriceId =
+      // Il vincitore viene considerato soltanto se è un club partecipante.
+      const squadraVincitriceRegistrata =
         trofeoVincitore?.squadraVincitriceId ?? null;
+
+      const squadraVincitriceId =
+        squadraVincitriceRegistrata !== null &&
+        squadre.some(
+          (squadra) => squadra.id === squadraVincitriceRegistrata
+        )
+          ? squadraVincitriceRegistrata
+          : null;
 
       const risultati = calcolaPuntiCoefficienteNazionale({
         squadre,
@@ -88,6 +103,8 @@ export async function aggiornaCoefficienteNazionale(
         andataRitorno: torneo.andataRitorno,
       });
 
+      // Ricostruisce esclusivamente le partecipazioni dei club.
+      // Elimina anche eventuali vecchie registrazioni delle nazionali.
       await tx.partecipazioneCoefficienteNazione.deleteMany({
         where: {
           torneoId,
