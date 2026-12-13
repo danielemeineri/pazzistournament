@@ -22,6 +22,20 @@ type NazioneClassifica = {
   squadre: Map<number, SquadraClassifica>;
 };
 
+type RigaClassificaAnnuale = {
+  nome: string;
+  squadre: SquadraClassifica[];
+  puntiTotali: number;
+  numeroSquadre: number;
+  coefficiente: number;
+};
+
+type NazioneStorica = {
+  nome: string;
+  coefficientiAnnuali: Map<number, number>;
+  coefficienteStorico: number;
+};
+
 export default async function ClassificaCoefficienteNazionale({
   videogiocoId,
 }: {
@@ -54,10 +68,7 @@ export default async function ClassificaCoefficienteNazionale({
           },
         },
       },
-      orderBy: [
-        { anno: "desc" },
-        { id: "asc" },
-      ],
+      orderBy: [{ anno: "desc" }, { id: "asc" }],
     });
 
   if (partecipazioni.length === 0) {
@@ -80,7 +91,7 @@ export default async function ClassificaCoefficienteNazionale({
     );
   }
 
-  // Raggruppamento per anno.
+  // Raggruppamento dei dati per anno e nazione.
   const anni = new Map<number, Map<string, NazioneClassifica>>();
 
   for (const partecipazione of partecipazioni) {
@@ -139,8 +150,9 @@ export default async function ClassificaCoefficienteNazionale({
     });
   }
 
-  const anniOrdinati = Array.from(anni.entries())
-    .sort((a, b) => b[0] - a[0]);
+  const anniOrdinati = Array.from(anni.entries()).sort(
+    (a, b) => b[0] - a[0]
+  );
 
   const anniConNazioni = anniOrdinati.filter(
     ([, nazioni]) => nazioni.size > 0
@@ -160,6 +172,83 @@ export default async function ClassificaCoefficienteNazionale({
     );
   }
 
+  // Calcolo delle classifiche annuali.
+  const classificheAnnuali: {
+    anno: number;
+    classifica: RigaClassificaAnnuale[];
+  }[] = anniConNazioni.map(([anno, nazioni]) => {
+    const classifica = Array.from(nazioni.values())
+      .map((nazione) => {
+        const squadre = Array.from(nazione.squadre.values());
+
+        const puntiTotali = squadre.reduce(
+          (totale, squadra) => totale + squadra.punti,
+          0
+        );
+
+        const numeroSquadre = squadre.length;
+
+        const coefficiente =
+          numeroSquadre > 0 ? puntiTotali / numeroSquadre : 0;
+
+        return {
+          nome: nazione.nome,
+          squadre,
+          puntiTotali,
+          numeroSquadre,
+          coefficiente,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.coefficiente - a.coefficiente ||
+          b.puntiTotali - a.puntiTotali ||
+          a.nome.localeCompare(b.nome, "it")
+      );
+
+    return { anno, classifica };
+  });
+
+  // Calcolo della classifica storica:
+  // somma dei coefficienti annuali di ogni nazione.
+  const nazioniStoriche = new Map<string, NazioneStorica>();
+
+  for (const { anno, classifica } of classificheAnnuali) {
+    for (const nazione of classifica) {
+      const chiave = nazione.nome.toLocaleLowerCase("it");
+
+      if (!nazioniStoriche.has(chiave)) {
+        nazioniStoriche.set(chiave, {
+          nome: nazione.nome,
+          coefficientiAnnuali: new Map(),
+          coefficienteStorico: 0,
+        });
+      }
+
+      const storica = nazioniStoriche.get(chiave)!;
+
+      storica.coefficientiAnnuali.set(
+        anno,
+        nazione.coefficiente
+      );
+
+      storica.coefficienteStorico += nazione.coefficiente;
+    }
+  }
+
+  const classificaStorica = Array.from(
+    nazioniStoriche.values()
+  ).sort(
+    (a, b) =>
+      b.coefficienteStorico - a.coefficienteStorico ||
+      a.nome.localeCompare(b.nome, "it")
+  );
+
+  // Gli anni vengono mostrati in ordine cronologico nella tabella storica.
+  const anniStorici = classificheAnnuali
+    .map((elemento) => elemento.anno)
+    .sort((a, b) => a - b);
+
   return (
     <section className="mb-16">
       <div className="mb-7 border-l-2 border-amber-200/70 pl-5">
@@ -172,48 +261,128 @@ export default async function ClassificaCoefficienteNazionale({
         </h2>
 
         <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-          Classifica annuale delle nazioni basata sui risultati
-          ottenuti dalle rispettive squadre in tutte le
-          competizioni internazionali di questo videogioco.
+          Classifica delle nazioni basata sui risultati
+          ottenuti dai rispettivi club nelle competizioni
+          internazionali di questo videogioco.
+        </p>
+      </div>
+
+      {/* CLASSIFICA STORICA */}
+      <div className="mb-8 overflow-hidden rounded-[1.7rem] border border-amber-200/20 bg-gradient-to-br from-[#182c46] to-[#0b1527] shadow-2xl">
+        <div className="border-b border-white/10 p-5 sm:p-6">
+          <p className="text-xs font-black uppercase tracking-[.2em] text-amber-200/70">
+            Ranking generale
+          </p>
+
+          <h3 className="mt-1 text-2xl font-black text-white sm:text-3xl">
+            Classifica storica
+          </h3>
+
+          <p className="mt-2 text-sm leading-6 text-slate-400">
+            Somma dei coefficienti annuali di tutti gli anni
+            disponibili. La posizione dipende dal coefficiente
+            storico complessivo.
+          </p>
+        </div>
+
+        <div className="overflow-x-auto p-4 sm:p-6">
+          <table className="w-full min-w-max border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-white/10 text-[10px] font-black uppercase tracking-[.13em] text-slate-500">
+                <th className="px-3 py-4 text-left">Pos.</th>
+                <th className="px-3 py-4 text-left">Nazione</th>
+
+                {anniStorici.map((anno) => (
+                  <th
+                    key={anno}
+                    className="px-3 py-4 text-right"
+                  >
+                    {anno}
+                  </th>
+                ))}
+
+                <th className="px-4 py-4 text-right text-amber-200">
+                  Storico
+                </th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {classificaStorica.map((nazione, indice) => (
+                <tr
+                  key={nazione.nome}
+                  className="border-b border-white/[0.06] transition hover:bg-white/[0.04]"
+                >
+                  <td className="px-3 py-4">
+                    <span
+                      className={`flex h-8 w-8 items-center justify-center rounded-lg text-xs font-black ${
+                        indice === 0
+                          ? "bg-amber-200 text-[#17263b]"
+                          : indice === 1
+                            ? "bg-slate-300 text-[#17263b]"
+                            : indice === 2
+                              ? "bg-amber-700/80 text-white"
+                              : "bg-white/5 text-slate-300"
+                      }`}
+                    >
+                      {indice + 1}
+                    </span>
+                  </td>
+
+                  <td className="px-3 py-4 font-bold text-white">
+                    {nazione.nome}
+                  </td>
+
+                  {anniStorici.map((anno) => {
+                    const coefficiente =
+                      nazione.coefficientiAnnuali.get(anno);
+
+                    return (
+                      <td
+                        key={anno}
+                        className="px-3 py-4 text-right tabular-nums text-slate-300"
+                      >
+                        {coefficiente !== undefined
+                          ? coefficiente.toFixed(2)
+                          : "—"}
+                      </td>
+                    );
+                  })}
+
+                  <td className="px-4 py-4 text-right">
+                    <span className="text-lg font-black tabular-nums text-amber-200">
+                      {nazione.coefficienteStorico.toFixed(2)}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="border-t border-white/10 px-5 py-4 sm:px-6">
+          <p className="text-xs leading-5 text-slate-500">
+            Coefficiente storico = somma dei coefficienti
+            annuali. Il trattino indica che la nazione non ha
+            partecipato in quell'anno.
+          </p>
+        </div>
+      </div>
+
+      {/* CLASSIFICHE ANNUALI */}
+      <div className="mb-5">
+        <h3 className="text-xl font-black text-white">
+          Classifiche annuali
+        </h3>
+        <p className="mt-1 text-sm text-slate-400">
+          Consulta i risultati e il dettaglio dei punti di
+          ogni singola stagione.
         </p>
       </div>
 
       <div className="space-y-6">
-        {anniConNazioni.map(([anno, nazioni], indiceAnno) => {
-          const classifica = Array.from(nazioni.values())
-            .map((nazione) => {
-              const squadre = Array.from(
-                nazione.squadre.values()
-              );
-
-              const puntiTotali = squadre.reduce(
-                (totale, squadra) => totale + squadra.punti,
-                0
-              );
-
-              const numeroSquadre = squadre.length;
-
-              const coefficiente =
-                numeroSquadre > 0
-                  ? puntiTotali / numeroSquadre
-                  : 0;
-
-              return {
-                nome: nazione.nome,
-                squadre,
-                puntiTotali,
-                numeroSquadre,
-                coefficiente,
-              };
-            })
-            .sort(
-              (a, b) =>
-                b.coefficiente - a.coefficiente ||
-                b.puntiTotali - a.puntiTotali ||
-                a.nome.localeCompare(b.nome, "it")
-            );
-
-          return (
+        {classificheAnnuali.map(
+          ({ anno, classifica }, indiceAnno) => (
             <details
               key={anno}
               open={indiceAnno === 0}
@@ -234,7 +403,7 @@ export default async function ClassificaCoefficienteNazionale({
                     {classifica.length} nazioni
                   </span>
                   <span className="text-xl text-amber-200 transition-transform group-open:rotate-180">
-                   ⌄
+                    ⌄
                   </span>
                 </div>
               </summary>
@@ -383,8 +552,8 @@ export default async function ClassificaCoefficienteNazionale({
                 </p>
               </div>
             </details>
-          );
-        })}
+          )
+        )}
       </div>
     </section>
   );
